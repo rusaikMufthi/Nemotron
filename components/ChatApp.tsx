@@ -209,6 +209,16 @@ export function ChatApp() {
           },
           controller.signal
         );
+
+        // If the model used its whole budget on reasoning and returned no
+        // answer, surface a helpful note instead of an empty bubble.
+        updateMessage(convId, assistantId, (m) => {
+          if (m.content.trim() !== "") return m;
+          const note = m.reasoning?.trim()
+            ? "_The model spent its entire token budget on reasoning without producing a final answer. Try turning off **Think**, asking a more specific question, or attaching a smaller file._"
+            : "_No response was generated. Please try again._";
+          return { ...m, content: note };
+        });
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           // surface unexpected errors

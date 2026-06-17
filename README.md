@@ -69,7 +69,15 @@ npm run start
 | `NVIDIA_API_KEY` | ✅ | — | Your NVIDIA API key. |
 | `NVIDIA_BASE_URL` | ❌ | `https://integrate.api.nvidia.com/v1` | OpenAI-compatible base URL. |
 | `NVIDIA_MODEL` | ❌ | `nvidia/nemotron-3-ultra-550b-a55b` | Any model on the endpoint. |
+| `NVIDIA_MAX_TOKENS` | ❌ | `16384` | Max output tokens (reasoning **+** answer). |
+| `NVIDIA_REASONING_BUDGET` | ❌ | `8192` | Hard cap on thinking tokens; auto-clamped below `max_tokens`. |
 | `TAVILY_API_KEY` | ❌ | — | Enables Tavily web search; otherwise DuckDuckGo is used. |
+
+> **Why two token settings?** Nemotron is a reasoning model and its "thinking"
+> tokens are deducted from `max_tokens`. If the reasoning budget equals
+> `max_tokens`, the model can spend the whole budget thinking and return an
+> **empty answer** (you'd just see "Thinking…" forever). The server keeps the
+> reasoning budget safely below `max_tokens` so there is always room for a reply.
 
 ---
 

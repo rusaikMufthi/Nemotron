@@ -8,6 +8,22 @@ const BASE_URL =
   process.env.NVIDIA_BASE_URL ?? "https://integrate.api.nvidia.com/v1";
 const MODEL = process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b";
 
+const MAX_TOKENS = Number(process.env.NVIDIA_MAX_TOKENS ?? 16384);
+const REASONING_BUDGET = Number(process.env.NVIDIA_REASONING_BUDGET ?? 8192);
+
+/**
+ * NVIDIA reasoning models count reasoning tokens against `max_tokens`. If
+ * `reasoning_budget` is >= `max_tokens`, the model can spend its entire budget
+ * thinking and return an EMPTY `content` field. We therefore force the reasoning
+ * budget to leave a healthy margin for the final answer.
+ * See: https://docs.nvidia.com/nim/large-language-models/latest/thinking-budget-control.html
+ */
+function resolveReasoningBudget(): number {
+  const margin = Math.max(2048, Math.floor(MAX_TOKENS / 2));
+  const ceiling = MAX_TOKENS - margin;
+  return Math.max(512, Math.min(REASONING_BUDGET, ceiling));
+}
+
 /**
  * Streams a chat completion from NVIDIA's OpenAI-compatible endpoint.
  *
@@ -49,6 +65,21 @@ export async function POST(req: NextRequest) {
 
   const enableThinking = body.enableThinking !== false;
 
+  // Build the request body. When thinking is on, cap the reasoning budget below
+  // max_tokens so there is always room for the final answer.
+  const payload: Record<string, unknown> = {
+    model: MODEL,
+    messages: body.messages,
+    temperature: 1,
+    top_p: 0.95,
+    max_tokens: MAX_TOKENS,
+    stream: true,
+    chat_template_kwargs: { enable_thinking: enableThinking },
+  };
+  if (enableThinking) {
+    payload.reasoning_budget = resolveReasoningBudget();
+  }
+
   const upstream = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
     headers: {
@@ -56,21 +87,7 @@ export async function POST(req: NextRequest) {
       authorization: `Bearer ${apiKey}`,
       accept: "text/event-stream",
     },
-    body: JSON.stringify({
-      model: MODEL,
-      messages: body.messages,
-      temperature: 1,
-      top_p: 0.95,
-      max_tokens: 16384,
-      stream: true,
-      extra_body: {
-        chat_template_kwargs: { enable_thinking: enableThinking },
-        reasoning_budget: 16384,
-      },
-      // Some gateways read these top-level too; harmless duplicates.
-      chat_template_kwargs: { enable_thinking: enableThinking },
-      reasoning_budget: 16384,
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!upstream.ok || !upstream.body) {
