@@ -69,15 +69,22 @@ npm run start
 | `NVIDIA_API_KEY` | ✅ | — | Your NVIDIA API key. |
 | `NVIDIA_BASE_URL` | ❌ | `https://integrate.api.nvidia.com/v1` | OpenAI-compatible base URL. |
 | `NVIDIA_MODEL` | ❌ | `nvidia/nemotron-3-ultra-550b-a55b` | Any model on the endpoint. |
+| `NVIDIA_REASONING_EFFORT` | ❌ | `medium` | `medium` / `low` / `full`. |
 | `NVIDIA_MAX_TOKENS` | ❌ | `16384` | Max output tokens (reasoning **+** answer). |
-| `NVIDIA_REASONING_BUDGET` | ❌ | `8192` | Hard cap on thinking tokens; auto-clamped below `max_tokens`. |
+| `NVIDIA_REASONING_BUDGET` | ❌ | `6144` | Hard cap on thinking tokens in `full` mode; auto-clamped below `max_tokens`. |
 | `TAVILY_API_KEY` | ❌ | — | Enables Tavily web search; otherwise DuckDuckGo is used. |
 
-> **Why two token settings?** Nemotron is a reasoning model and its "thinking"
-> tokens are deducted from `max_tokens`. If the reasoning budget equals
-> `max_tokens`, the model can spend the whole budget thinking and return an
-> **empty answer** (you'd just see "Thinking…" forever). The server keeps the
-> reasoning budget safely below `max_tokens` so there is always room for a reply.
+> **Reasoning settings explained.** Nemotron is a reasoning model and its
+> "thinking" tokens are deducted from `max_tokens`. If thinking is unbounded (or
+> the budget equals `max_tokens`), the model can spend the whole budget thinking
+> and return an **empty answer** — you'd just see "Thinking…" forever. To prevent
+> this the server, when thinking is on:
+> - sets **`force_nonempty_content`** so the model must produce a final answer;
+> - uses **`medium_effort`** by default (per NVIDIA's recommendation) for short,
+>   fast reasoning — switch to `full` via `NVIDIA_REASONING_EFFORT` for max depth;
+> - in `full` mode, caps `reasoning_budget` safely below `max_tokens`.
+>
+> You can also just turn off the **Think** toggle in the UI for instant answers.
 
 ---
 

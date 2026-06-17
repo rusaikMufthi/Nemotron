@@ -9,7 +9,12 @@ const BASE_URL =
 const MODEL = process.env.NVIDIA_MODEL ?? "nvidia/nemotron-3-ultra-550b-a55b";
 
 const MAX_TOKENS = Number(process.env.NVIDIA_MAX_TOKENS ?? 16384);
-const REASONING_BUDGET = Number(process.env.NVIDIA_REASONING_BUDGET ?? 8192);
+const REASONING_BUDGET = Number(process.env.NVIDIA_REASONING_BUDGET ?? 6144);
+// "medium" reasoning is the model-recommended default: far fewer thinking
+// tokens (much faster, reliably produces an answer). Use "full" for max depth.
+const REASONING_EFFORT = (
+  process.env.NVIDIA_REASONING_EFFORT ?? "medium"
+).toLowerCase();
 
 /**
  * NVIDIA reasoning models count reasoning tokens against `max_tokens`. If
@@ -65,8 +70,20 @@ export async function POST(req: NextRequest) {
 
   const enableThinking = body.enableThinking !== false;
 
-  // Build the request body. When thinking is on, cap the reasoning budget below
-  // max_tokens so there is always room for the final answer.
+  // Build the request body. When thinking is on we:
+  //  - force a non-empty answer (force_nonempty_content), so the model never
+  //    returns reasoning-only with an empty `content`;
+  //  - default to "medium" effort to keep thinking short and responses fast;
+  //  - cap the reasoning budget below max_tokens to guarantee answer headroom.
+  const chatTemplateKwargs: Record<string, unknown> = {
+    enable_thinking: enableThinking,
+  };
+  if (enableThinking) {
+    chatTemplateKwargs.force_nonempty_content = true;
+    if (REASONING_EFFORT === "medium") chatTemplateKwargs.medium_effort = true;
+    if (REASONING_EFFORT === "low") chatTemplateKwargs.low_effort = true;
+  }
+
   const payload: Record<string, unknown> = {
     model: MODEL,
     messages: body.messages,
@@ -74,9 +91,9 @@ export async function POST(req: NextRequest) {
     top_p: 0.95,
     max_tokens: MAX_TOKENS,
     stream: true,
-    chat_template_kwargs: { enable_thinking: enableThinking },
+    chat_template_kwargs: chatTemplateKwargs,
   };
-  if (enableThinking) {
+  if (enableThinking && REASONING_EFFORT === "full") {
     payload.reasoning_budget = resolveReasoningBudget();
   }
 
